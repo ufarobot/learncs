@@ -1,15 +1,65 @@
 (() => {
   const METRIKA_COUNTER_ID = 109571501;
 
-  window.learncsReachGoal = (goal, params = {}) => {
-    if (!goal || typeof window.ym !== "function") return;
-    window.ym(METRIKA_COUNTER_ID, "reachGoal", goal, params);
-  };
+  const path = window.location.pathname;
+  const forms = document.querySelectorAll("[data-order-form]");
+  const landing = forms.length > 0;
+  const audience = landing ? "prospect"
+    : /^\/(students|software|game)(\/|$)/.test(path) ? "student" : "content";
 
-  const isOrderLink = (link) => {
-    const href = link.getAttribute("href") || "";
-    return href === "#order" || href.endsWith("/#order") || link.hash === "#order";
+  // Tracking is optional. A blocked or broken tag must never prevent an application.
+  const track = (method, ...args) => {
+    try {
+      if (typeof window.ym === "function") window.ym(METRIKA_COUNTER_ID, method, ...args);
+    } catch { /* The form still works without Metrika. */ }
   };
+  window.learncsReachGoal = (goal, params = {}) => {
+    if (goal) track("reachGoal", goal, { audience, path, ...params });
+  };
+  track("params", { page_audience: audience, page_path: path });
+  if (landing) window.learncsReachGoal("lead-view");
+
+  // Keep the most recent tagged entrance when the family reads a rating or article first.
+  const attribution = () => {
+    const query = new URLSearchParams(location.search);
+    const tags = {};
+    for (const key of ["source", "medium", "campaign", "content", "term"]) {
+      const value = (query.get("utm_" + key) || "").trim().slice(0, 256);
+      tags["utm" + key[0].toUpperCase() + key.slice(1)] = value.startsWith("=") ? "" : value;
+    }
+    const tagged = Object.values(tags).some(Boolean);
+    let referrer;
+    try {
+      if (document.referrer) referrer = new URL(document.referrer);
+    } catch { /* Treat an invalid referrer as a direct visit. */ }
+    const external = referrer && referrer.origin !== location.origin;
+    const current = { ...tags, referrer: referrer?.origin || "" };
+    const storageKey = "learncs.entry";
+    try {
+      if (tagged || external || query.has("yclid")) {
+        sessionStorage.setItem(storageKey, JSON.stringify({ at: Date.now(), data: current }));
+      } else {
+        const previous = JSON.parse(sessionStorage.getItem(storageKey));
+        if (previous?.data && Date.now() - previous.at < 30 * 60 * 1000) {
+          for (const key of Object.keys(current)) {
+            if (typeof previous.data[key] === "string") current[key] = previous.data[key];
+          }
+        }
+      }
+    } catch { /* Storage may be disabled. */ }
+    return current;
+  };
+  const entry = attribution();
+  const clientID = () => new Promise((resolve) => {
+    if (typeof window.ym !== "function") return resolve("");
+    const timeout = setTimeout(() => resolve(""), 1500);
+    track("getClientID", id => {
+      clearTimeout(timeout);
+      resolve(String(id || ""));
+    });
+  });
+
+  const isOrderLink = (link) => link.hash === "#order" && link.origin === location.origin;
 
   const isChatLink = (link) => {
     const host = link.hostname.replace(/^www\./, "");
@@ -59,31 +109,97 @@
     const link = event.target.closest("a[href]");
     if (!(link instanceof HTMLAnchorElement)) return;
 
-    const goal = isOrderLink(link)
-      ? "ym-open-leadform"
-      : isChatLink(link)
-        ? "ym-open-chat"
-        : "";
-    const sourceGoal = link.dataset.metrikaGoal || "";
     const source = link.dataset.metrikaSource || "";
+    if (isOrderLink(link)) {
+      window.learncsReachGoal("lead-cta", { source });
+      window.learncsReachGoal("ym-open-leadform", { source });
+      if (isSamePageHashLink(link)) {
+        event.preventDefault();
+        scrollToOrder();
+      }
+    } else if (isChatLink(link) && link.closest("[data-order-form]")) {
+      const params = { source: "order-form", messenger: link.hostname };
+      window.learncsReachGoal("lead-messenger-open", params);
+      window.learncsReachGoal("ym-open-chat", params);
+    }
+  });
 
-    if (!goal) return;
+  forms.forEach((form) => {
+    const fields = form.querySelector("[data-form-fields]");
+    const status = form.querySelector("[data-form-status]");
+    const submit = form.querySelector('button[type="submit"]');
 
-    const goalParams = {
-      href: link.href,
-      source,
-      text: link.textContent.trim(),
+    if (!fields || !status || !submit) return;
+
+    const submitLabel = submit.textContent;
+
+    let started = false;
+    let pending = false;
+    let saved = false;
+    let leadId;
+    const start = () => {
+      if (started) return;
+      started = true;
+      window.learncsReachGoal("lead-form-start", { source: "order-form" });
     };
-
-    window.learncsReachGoal(goal, goalParams);
-    if (sourceGoal && sourceGoal !== goal) {
-      window.learncsReachGoal(sourceGoal, goalParams);
-    }
-
-    if (goal === "ym-open-leadform" && isSamePageHashLink(link)) {
+    fields.addEventListener("input", event => {
+      if (event.target.name === "name" || event.target.name === "contact") start();
+    });
+    form.addEventListener("submit", async (event) => {
       event.preventDefault();
-      scrollToOrder();
-    }
+      if (pending || saved || !form.reportValidity()) return;
+      pending = true;
+      start();
+      const data = new FormData(form);
+      leadId ||= window.crypto?.randomUUID?.() || Date.now() + "-" + Math.random().toString(16).slice(2);
+      const payload = {
+        name: String(data.get("name") || "").trim(),
+        contact: String(data.get("contact") || "").trim(),
+        page: location.origin + location.pathname + (location.hash === "#order" ? "#order" : ""),
+        comment: "",
+        audience,
+        leadId,
+        ...entry,
+      };
+
+      status.hidden = false;
+      status.textContent = "Отправляем заявку...";
+      status.className = "order-form-status is-pending";
+      submit.disabled = true;
+      submit.textContent = "Отправляем...";
+
+      try {
+        payload.clientId = await clientID();
+        const response = await fetch(form.dataset.endpoint, {
+          method: "POST",
+          mode: "cors",
+          headers: { "Content-Type": "text/plain;charset=UTF-8" },
+          body: JSON.stringify(payload),
+        });
+
+        const result = await response.json();
+        if (!response.ok || result.ok !== true || (result.leadId && result.leadId !== leadId)) {
+          throw new Error("Request failed");
+        }
+
+        saved = true;
+        form.reset();
+        form.classList.add("is-sent");
+        status.textContent = form.dataset.successText;
+        status.className = "order-form-status is-success";
+
+        // Both existing reports describe the same confirmed lead. Never sum them.
+        window.learncsReachGoal("lead-submit-success", { source: "order-form", lead_id: leadId });
+        window.learncsReachGoal("ym-submit-leadform", { source: "order-form", lead_id: leadId });
+      } catch {
+        status.textContent = form.dataset.errorText;
+        status.className = "order-form-status is-error";
+      } finally {
+        pending = false;
+        submit.disabled = saved;
+        submit.textContent = submitLabel;
+      }
+    });
   });
 })();
 
@@ -114,68 +230,5 @@
     if (event.key === "Escape") {
       setOpen(false);
     }
-  });
-})();
-
-(() => {
-  const forms = document.querySelectorAll("[data-order-form]");
-
-  forms.forEach((form) => {
-    const fields = form.querySelector("[data-form-fields]");
-    const status = form.querySelector("[data-form-status]");
-    const submit = form.querySelector('button[type="submit"]');
-
-    if (!fields || !status || !submit) return;
-
-    const submitLabel = submit.textContent;
-
-    form.addEventListener("submit", async (event) => {
-      event.preventDefault();
-
-      if (!form.reportValidity()) return;
-
-      const data = new FormData(form);
-      const payload = {
-        name: String(data.get("name") || "").trim(),
-        contact: String(data.get("contact") || "").trim(),
-        page: window.location.href,
-        comment: "",
-      };
-
-      status.hidden = false;
-      status.textContent = "Отправляем заявку...";
-      status.className = "order-form-status is-pending";
-      submit.disabled = true;
-      submit.textContent = "Отправляем...";
-
-      try {
-        const response = await fetch(form.dataset.endpoint, {
-          method: "POST",
-          mode: "no-cors",
-          body: JSON.stringify(payload),
-        });
-
-        if (response.type !== "opaque" && !response.ok) {
-          throw new Error("Request failed");
-        }
-
-        form.reset();
-        form.classList.add("is-sent");
-        status.textContent = form.dataset.successText;
-        status.className = "order-form-status is-success";
-
-        if (typeof window.learncsReachGoal === "function") {
-          window.learncsReachGoal("ym-submit-leadform", {
-            page: window.location.href,
-          });
-        }
-      } catch {
-        status.textContent = form.dataset.errorText;
-        status.className = "order-form-status is-error";
-      } finally {
-        submit.disabled = false;
-        submit.textContent = submitLabel;
-      }
-    });
   });
 })();
