@@ -170,16 +170,28 @@
 
       try {
         payload.clientId = await clientID();
-        const response = await fetch(form.dataset.endpoint, {
+        const options = {
           method: "POST",
           mode: "cors",
+          credentials: "omit",
+          referrerPolicy: "no-referrer",
           headers: { "Content-Type": "text/plain;charset=UTF-8" },
           body: JSON.stringify(payload),
+        };
+        // The handler locks the sheet and returns the original leadId on duplicates.
+        // Retry only transport failures, reusing the exact same body and leadId.
+        const request = async () => {
+          const response = await fetch(form.dataset.endpoint, options);
+          if (!response.ok) throw new Error("Request failed");
+          return response.json();
+        };
+        const result = await request().catch(async error => {
+          if (error.name !== "TypeError") throw error;
+          await new Promise(resolve => setTimeout(resolve, 750));
+          return request();
         });
-
-        const result = await response.json();
-        if (!response.ok || result.ok !== true || (result.leadId && result.leadId !== leadId)) {
-          throw new Error("Request failed");
+        if (result?.ok !== true || result.leadId !== leadId) {
+          throw new Error("Unconfirmed application");
         }
 
         saved = true;
@@ -191,8 +203,10 @@
         // Both existing reports describe the same confirmed lead. Never sum them.
         window.learncsReachGoal("lead-submit-success", { source: "order-form", lead_id: leadId });
         window.learncsReachGoal("ym-submit-leadform", { source: "order-form", lead_id: leadId });
-      } catch {
-        status.textContent = form.dataset.errorText;
+      } catch (error) {
+        status.textContent = error.name === "TypeError"
+          ? "Не получили подтверждение. Заявка могла сохраниться. Попробуйте ещё раз, не обновляя страницу, или напишите мне напрямую."
+          : form.dataset.errorText;
         status.className = "order-form-status is-error";
       } finally {
         pending = false;
