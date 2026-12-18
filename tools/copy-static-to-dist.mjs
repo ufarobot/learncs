@@ -8,7 +8,6 @@ const passthrough = [
   '.nojekyll',
   'robots.txt',
   'assets',
-  'apply',
   'camps'
 ];
 

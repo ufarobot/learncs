@@ -27,6 +27,12 @@ const formField = z.object({
   hint: z.string().optional(),
   autocomplete: z.string().optional(),
   required: z.boolean().optional(),
+  multiple: z.boolean().optional(),
+  validationMessage: z.string().optional(),
+  options: z.array(z.object({
+    value: z.string(),
+    label: z.string(),
+  })).min(1).optional(),
 });
 
 const ctaForm = z.object({

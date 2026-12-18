@@ -14,6 +14,7 @@ const {
   showHeaderCta = true,
   showFooterCta = true,
   courseSchema = true,
+  assetVersion,
   extraStylesheets = [],
   structuredData = []
 } = Astro.props;
@@ -105,8 +106,8 @@ const structuredDataPayload = {
     <meta name="twitter:image:alt" content={ogImageAlt} />
     <link rel="canonical" href={canonical} />
     <link rel="icon" href={assetPath('assets/favicon.svg')} type="image/svg+xml" />
-    <link rel="stylesheet" href={assetPath(`assets/styles.css?v=${site.stylesheetVersion}`)} />{extraStylesheets.map((href) => <link rel="stylesheet" href={assetPath(href)} />)}
-    <script defer src={assetPath(`assets/main.js?v=${site.scriptVersion}`)}></script>
+    <link rel="stylesheet" href={assetPath(`assets/styles.css?v=${assetVersion ?? site.stylesheetVersion}`)} />{extraStylesheets.map((href) => <link rel="stylesheet" href={assetPath(href)} />)}
+    <script defer src={assetPath(`assets/main.js?v=${assetVersion ?? site.scriptVersion}`)}></script>
     <!-- Yandex.Metrika counter -->
     <script type="text/javascript" is:inline>
       (function(m,e,t,r,i,k,a){

@@ -28,19 +28,44 @@ const fieldHintId = (field) => `${fieldId(field)}-hint`;
     {block.form && (
       <form
         class="order-form"
+        method="post"
         data-order-form
         data-endpoint={block.form.endpoint}
         data-success-text={block.form.successText}
         data-error-text={block.form.errorText}
       >
         <div class="order-form-fields" data-form-fields>
-          {block.form.fields.map((field) => (
+          {block.form.fields.map((field) => field.options ? (
+            <fieldset
+              class="order-form-choice"
+              data-required-choice-group={field.multiple && field.required !== false ? 'true' : undefined}
+              data-validation-message={field.validationMessage}
+            >
+              <legend class="order-form-label">{field.label}</legend>
+              {field.hint && <span class="order-form-hint" id={fieldHintId(field)}>{field.hint}</span>}
+              <div class="order-form-choice-options">
+                {field.options.map((option) => (
+                  <label class="order-form-choice-option">
+                    <input
+                      name={field.name}
+                      type={field.multiple ? 'checkbox' : 'radio'}
+                      value={option.value}
+                      required={!field.multiple && field.required !== false}
+                      aria-describedby={field.hint ? fieldHintId(field) : undefined}
+                    />
+                    <span>{option.label}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          ) : (
             <label class="order-form-field" for={fieldId(field)}>
               <span class="order-form-label">{field.label}</span>
               <input
                 id={fieldId(field)}
                 name={field.name}
                 type="text"
+                pattern={'.*\\S.*'}
                 placeholder={field.placeholder}
                 autocomplete={field.autocomplete}
                 required={field.required !== false}

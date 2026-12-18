@@ -1,3 +1,50 @@
+const serializeOrderForm = (data, {
+  page,
+  clientId,
+  audience,
+  leadId,
+  attribution,
+}) => {
+  const contactMethods = data
+    .getAll("contactMethod")
+    .map((value) => String(value).trim())
+    .filter(Boolean);
+  const contactMethod = contactMethods.join(", ");
+
+  return {
+    name: String(data.get("name") || "").trim(),
+    contact: String(data.get("contact") || "").trim(),
+    contactMethod,
+    contactMethods,
+    page,
+    comment: contactMethod ? `Удобные способы связи: ${contactMethod}` : "",
+    clientId,
+    audience,
+    leadId,
+    ...attribution,
+  };
+};
+
+const needsPhone = (methods) => methods.some(method => ["SMS", "WhatsApp", "звонок по телефону"].includes(method));
+
+// Each selected method needs a usable contact, but one phone can cover several.
+const orderContactError = (contact, methods) => {
+  const phone = /(?:^|[\s,;(])\+?(?:\d[\s().–-]*){6,14}\d(?=[\s,;)]|$)/.test(contact);
+  const email = /(?:^|[\s,;])[^@\s,;]+@[^@\s,;]+\.[^@\s,;]+(?=[\s,;]|$)/.test(contact);
+  if (methods.includes("Электронная почта") && !email) return "Укажите адрес электронной почты.";
+  if (phone) return "";
+  if (needsPhone(methods)) {
+    return "Для выбранного способа связи укажите номер телефона.";
+  }
+  if (methods.includes("Telegram") && !/(?:^|[\s,;])(?:@|(?:https?:\/\/)?(?:t\.me|telegram\.me)\/)[\w]+/i.test(contact)) {
+    return "Укажите @имя в Telegram, ссылку на профиль или номер телефона.";
+  }
+  if (methods.includes("MAX") && !/(?:^|[\s,;])(?:https?:\/\/)?max\.ru\/u\/[\w-]+/i.test(contact)) {
+    return "Укажите номер телефона или ссылку на профиль в MAX.";
+  }
+  return "";
+};
+
 (() => {
   const METRIKA_COUNTER_ID = 109571501;
 
@@ -77,7 +124,17 @@
 
     const header = document.querySelector("[data-header]");
     const headerOffset = header ? header.getBoundingClientRect().height + 16 : 82;
+    // Keep the form in view as media above it loads, until the visitor takes over.
+    const positioning = new AbortController();
+    if (selector === "#order") {
+      const stop = () => positioning.abort();
+      for (const type of ["wheel", "touchstart", "pointerdown", "keydown"]) {
+        window.addEventListener(type, stop, { passive: true, signal: positioning.signal });
+      }
+      window.setTimeout(stop, 6500);
+    }
     const scroll = (behavior = "smooth") => {
+      if (positioning.signal.aborted || (selector === "#order" && target.contains(document.activeElement))) return;
       const top = target.getBoundingClientRect().top + window.scrollY - headerOffset;
       window.scrollTo({ top, behavior });
     };
@@ -101,6 +158,8 @@
 
   if (window.location.hash === "#faq") {
     scrollToTarget("#faq", "auto");
+  } else if (window.location.hash === "#order") {
+    scrollToTarget("#order", "instant");
   }
 
   document.addEventListener("click", (event) => {
@@ -133,6 +192,43 @@
 
     const submitLabel = submit.textContent;
 
+    form.querySelectorAll("[data-required-choice-group]").forEach((group) => {
+      const choices = Array.from(group.querySelectorAll('input[type="checkbox"]'));
+      const validationTarget = choices[0];
+      const validationMessage = group.dataset.validationMessage || "";
+
+      if (!validationTarget || !validationMessage) return;
+
+      const contact = form.querySelector('input[name="contact"]');
+      const hint = contact && document.getElementById(contact.getAttribute("aria-describedby"));
+      const defaultHint = hint?.textContent;
+      const updateValidity = () => {
+        const selected = choices.filter(choice => choice.checked).map(choice => choice.value);
+        validationTarget.setCustomValidity(selected.length ? "" : validationMessage);
+        if (!contact || validationTarget.name !== "contactMethod") return;
+        const value = contact.value.trim();
+        contact.setCustomValidity(value ? orderContactError(value, selected) : "");
+        const phone = needsPhone(selected);
+        const email = selected.includes("Электронная почта");
+        const mailOnly = email && selected.length === 1;
+        contact.inputMode = mailOnly ? "email" : phone && !email ? "tel" : "text";
+        if (!hint) return;
+        let message = defaultHint;
+        if (mailOnly) message = "Укажите адрес электронной почты.";
+        else if (phone) message = email ? "Укажите телефон и почту через запятую." : "Укажите номер телефона.";
+        else if (email) message = "Укажите почту и контакт в мессенджере через запятую.";
+        else if (selected.length > 1) message = "Укажите общий номер телефона или ссылки на оба профиля.";
+        else if (selected[0] === "Telegram") message = "Укажите @имя в Telegram, ссылку на профиль или телефон.";
+        else if (selected[0] === "MAX") message = "Укажите телефон или ссылку на профиль в MAX.";
+        if (hint.textContent !== message) hint.textContent = message;
+      };
+
+      contact?.addEventListener("input", updateValidity);
+      choices.forEach((choice) => choice.addEventListener("change", updateValidity));
+      form.addEventListener("reset", () => queueMicrotask(updateValidity));
+      updateValidity();
+    });
+
     let started = false;
     let pending = false;
     let saved = false;
@@ -143,7 +239,7 @@
       window.learncsReachGoal("lead-form-start", { source: "order-form" });
     };
     fields.addEventListener("input", event => {
-      if (event.target.name === "name" || event.target.name === "contact") start();
+      if (["name", "contact", "contactMethod"].includes(event.target.name)) start();
     });
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
@@ -152,15 +248,12 @@
       start();
       const data = new FormData(form);
       leadId ||= window.crypto?.randomUUID?.() || Date.now() + "-" + Math.random().toString(16).slice(2);
-      const payload = {
-        name: String(data.get("name") || "").trim(),
-        contact: String(data.get("contact") || "").trim(),
+      const payload = serializeOrderForm(data, {
         page: location.origin + location.pathname + (location.hash === "#order" ? "#order" : ""),
-        comment: "",
         audience,
         leadId,
-        ...entry,
-      };
+        attribution: entry,
+      });
 
       status.hidden = false;
       status.textContent = "Отправляем заявку...";

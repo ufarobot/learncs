@@ -23,8 +23,8 @@
     <meta name="twitter:image:alt" content="Онлайн-курс learncs.ru по олимпиадной информатике для школьников">
     <link rel="canonical" href="https://learncs.ru/">
     <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
-    <link rel="stylesheet" href="assets/styles.css?v=20261008-students-nav">
-    <script defer src="assets/main.js?v=20260814-faq-anchor"></script>
+    <link rel="stylesheet" href="assets/styles.css?v=20261218-contact-methods-v3">
+    <script defer src="assets/main.js?v=20261218-contact-methods-v3"></script>
     <!-- Yandex.Metrika counter -->
     <script type="text/javascript">
       (function(m,e,t,r,i,k,a){
@@ -846,19 +846,43 @@
   <div class="container cta-panel cta-panel-with-form">
     <div>
       <h2>Записаться на занятия</h2>
-      <p>Оставьте имя и контакт для связи. Я свяжусь с вами, чтобы обсудить детали занятий.</p>
+      <p>Выберите, как с вами связаться. Обсудим занятия и удобное время.</p>
     </div>
     
-    <form class="order-form" data-order-form data-endpoint="https://script.google.com/macros/s/AKfycbxfG0NoZhTz6LapPXOCfjel9xXXMrJuMec_hD-z61Aw5uk1smr8gO65vHJrFoMz9Gw-ow/exec" data-success-text="Спасибо, заявка отправлена. Я свяжусь с вами, чтобы обсудить детали занятий." data-error-text="Не удалось отправить заявку. Попробуйте позже или напишите мне напрямую.">
+    <form class="order-form" method="post" data-order-form data-endpoint="https://script.google.com/macros/s/AKfycbxfG0NoZhTz6LapPXOCfjel9xXXMrJuMec_hD-z61Aw5uk1smr8gO65vHJrFoMz9Gw-ow/exec" data-success-text="Спасибо, заявка отправлена. Я свяжусь с вами, чтобы обсудить детали занятий." data-error-text="Не удалось отправить заявку. Попробуйте позже или напишите мне напрямую.">
         <div class="order-form-fields" data-form-fields>
           <label class="order-form-field" for="order-name">
               <span class="order-form-label">Как к вам обращаться?</span>
-              <input id="order-name" name="name" type="text" autocomplete="name" required>
+              <input id="order-name" name="name" type="text" pattern=".*\S.*" autocomplete="name" required>
               
-            </label><label class="order-form-field" for="order-contact">
+            </label><fieldset class="order-form-choice" data-required-choice-group="true" data-validation-message="Выберите хотя бы один способ связи.">
+              <legend class="order-form-label">Как с вами связаться?</legend>
+              <span class="order-form-hint" id="order-contactMethod-hint">Можно выбрать несколько вариантов</span>
+              <div class="order-form-choice-options">
+                <label class="order-form-choice-option">
+                    <input name="contactMethod" type="checkbox" value="Telegram" aria-describedby="order-contactMethod-hint">
+                    <span>Telegram</span>
+                  </label><label class="order-form-choice-option">
+                    <input name="contactMethod" type="checkbox" value="MAX" aria-describedby="order-contactMethod-hint">
+                    <span>MAX</span>
+                  </label><label class="order-form-choice-option">
+                    <input name="contactMethod" type="checkbox" value="WhatsApp" aria-describedby="order-contactMethod-hint">
+                    <span>WhatsApp</span>
+                  </label><label class="order-form-choice-option">
+                    <input name="contactMethod" type="checkbox" value="SMS" aria-describedby="order-contactMethod-hint">
+                    <span>SMS</span>
+                  </label><label class="order-form-choice-option">
+                    <input name="contactMethod" type="checkbox" value="звонок по телефону" aria-describedby="order-contactMethod-hint">
+                    <span>Звонок</span>
+                  </label><label class="order-form-choice-option">
+                    <input name="contactMethod" type="checkbox" value="Электронная почта" aria-describedby="order-contactMethod-hint">
+                    <span>Почта</span>
+                  </label>
+              </div>
+            </fieldset><label class="order-form-field" for="order-contact">
               <span class="order-form-label">Контакт для связи</span>
-              <input id="order-contact" name="contact" type="text" required aria-describedby="order-contact-hint">
-              <span class="order-form-hint" id="order-contact-hint">Телефон, email или @username в Telegram</span>
+              <input id="order-contact" name="contact" type="text" pattern=".*\S.*" required aria-describedby="order-contact-hint">
+              <span class="order-form-hint" id="order-contact-hint">Телефон, электронная почта, @имя в Telegram или ссылка на профиль</span>
             </label>
           <label class="order-form-consent">
               <input type="checkbox" name="personalDataConsent" required>

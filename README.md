@@ -7,12 +7,12 @@ Astro-лендинг learncs.ru. Сейчас главный источник и
 - `src/pages/index.astro` — главная страница.
 - `src/content/pages/home.md` — контент главной в формате `blocks[]`.
 - `src/components/BlockRenderer.astro` и `src/components/blocks/` — approved layout-шаблоны для лендингов.
-- `apply/index.html` — страница заявки.
+- `src/pages/apply.astro` — переход с прежнего адреса заявки на `/#order` с сохранением меток кампании.
 - `BRANDBOOK.md` — брендбук: позиционирование, цветовые роли, контраст, UX и маркетинговая логика.
 - `DESIGN_GUIDE.md` — правила лейаута, ритма, режимов работы и page recipes.
 - `COMPONENTS.md` — реестр компонентов и разрешенных вариантов, чтобы одинаковые блоки не расходились между лендингами.
 - `assets/styles.css` — общий стиль.
-- `assets/main.js` — мобильное меню.
+- `assets/main.js` — мобильное меню и отправка заявки. Обязательные способы связи сохраняются в `contactMethods` и в существующем поле `comment`, которое получают таблица, почта и бот. Поле `contact` остаётся отдельным. Проверка без отправки реальных заявок — `node --test tools/test-order-form-payload.mjs`.
 - `assets/favicon.svg` — favicon.
 - `assets/logo-icon-white-on-black.png` — текущая иконка в шапке и футере.
 - `assets/og-image.png` — изображение для Open Graph.
